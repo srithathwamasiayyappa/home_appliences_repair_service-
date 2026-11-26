@@ -1,0 +1,18 @@
+{
+  "name": "doorstep-services-backend",
+  "version": "1.0.0",
+  "description": "Backend API service for Doorstep Home Appliance Repairs Hyderabad",
+  "main": "server.js",
+  "scripts": {
+    "build": "npm install",
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0",
+    "nodemailer": "^6.9.15",
+    "nodemon": "^3.1.7"
+  }
+}
