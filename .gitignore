@@ -34,3 +34,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# build/dist archives (not needed in source control)
+*.tar.gz
+*.zip
+dist_*/
+out.zip

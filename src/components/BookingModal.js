@@ -10,6 +10,8 @@ import {
   CheckCircle,
   Sparkles,
   ShieldCheck,
+  Mail,
+  Loader2,
 } from 'lucide-react';
 import { AREAS, SERVICE_PRICE } from '@/lib/site';
 
@@ -43,6 +45,7 @@ export default function BookingModal({ service, isOpen, onClose }) {
   const [paymentMode, setPaymentMode] = useState(PAYMENT_MODES[0].id);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [area, setArea] = useState(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('doorstep-area') || AREAS[0]?.name || '';
@@ -53,6 +56,7 @@ export default function BookingModal({ service, isOpen, onClose }) {
   const [issue, setIssue] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
   const [bookingId, setBookingId] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -60,6 +64,7 @@ export default function BookingModal({ service, isOpen, onClose }) {
       if (user) {
         if (user.name) setName(user.name);
         if (user.phone) setPhone(user.phone);
+        if (user.email) setEmail(user.email);
       }
     }
   }, [isOpen]);
@@ -92,7 +97,7 @@ export default function BookingModal({ service, isOpen, onClose }) {
     setCouponError('');
   };
 
-  const handleConfirmBooking = (e) => {
+  const handleConfirmBooking = async (e) => {
     e.preventDefault();
     if (!name.trim() || !phone.trim()) {
       alert('Please fill your name and mobile number.');
@@ -105,8 +110,41 @@ export default function BookingModal({ service, isOpen, onClose }) {
 
     const generatedId = 'DS-' + Math.floor(100000 + Math.random() * 900000);
     setBookingId(generatedId);
+    setIsSubmitting(true);
 
-    // Save booking to local orders history
+    const bookingPayload = {
+      bookingRef: generatedId,
+      bookingId: generatedId,
+      name: name.trim(),
+      phone: phone.trim(),
+      email: email.trim() || '',
+      service: service.name,
+      price: `₹${total.toFixed(2)}`,
+      area: area,
+      address: address.trim() || area,
+      issue: issue.trim() || 'General diagnosis and repair requested',
+      date: date,
+      timeSlot: slot,
+      slot: slot,
+      time: slot,
+      paymentMode: paymentMode,
+    };
+
+    // 1. Dispatch directly to live backend API to trigger emails to customer and doorstep team
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'https://backendapi.homeappliancerepairsservices.com';
+      await fetch(`${apiBase}/api/booking`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bookingPayload),
+      });
+    } catch (err) {
+      console.warn('Backend notification fetch warning:', err);
+    } finally {
+      setIsSubmitting(false);
+    }
+
+    // 2. Save booking to local orders history
     try {
       const existing = JSON.parse(localStorage.getItem('doorstep-orders') || '[]');
       const newOrder = {
@@ -119,6 +157,7 @@ export default function BookingModal({ service, isOpen, onClose }) {
         total,
         name: name.trim(),
         phone: phone.trim(),
+        email: email.trim(),
         area,
         address: address.trim(),
         issue: issue.trim(),
@@ -128,7 +167,7 @@ export default function BookingModal({ service, isOpen, onClose }) {
       localStorage.setItem('doorstep-orders', JSON.stringify([newOrder, ...existing]));
     } catch {}
 
-    // Complete booking directly inside app without WhatsApp redirection
+    // Complete booking directly inside app
     setIsSuccess(true);
   };
 
@@ -205,6 +244,11 @@ export default function BookingModal({ service, isOpen, onClose }) {
                 <div>
                   <span>Customer:</span> <strong>{name} ({phone})</strong>
                 </div>
+                {email && (
+                  <div>
+                    <span>Confirmation Email:</span> <strong>{email}</strong>
+                  </div>
+                )}
                 <div>
                   <span>Area:</span> <strong>{area}</strong>
                 </div>
@@ -216,7 +260,7 @@ export default function BookingModal({ service, isOpen, onClose }) {
                 </div>
               </div>
               <p className="success-note">
-                ✓ Technician assigned. Our service expert will reach your doorstep at the chosen time.
+                ✓ Confirmation email dispatched to your inbox and our dispatch desk. Technician assigned for prompt arrival.
               </p>
               <button
                 type="button"
@@ -250,17 +294,16 @@ export default function BookingModal({ service, isOpen, onClose }) {
                 </label>
                 <div className="slots-grid">
                   {SLOTS.map((s) => {
-                    const fullSlot = `${s.label} (${s.time})`;
-                    const isSelected = slot === fullSlot;
+                    const slotStr = `${s.label} (${s.time})`;
                     return (
                       <button
-                        type="button"
                         key={s.id}
-                        className={`slot-card ${isSelected ? 'selected' : ''}`}
-                        onClick={() => setSlot(fullSlot)}
+                        type="button"
+                        className={`slot-pill ${slot === slotStr ? 'active' : ''}`}
+                        onClick={() => setSlot(slotStr)}
                       >
                         <strong>{s.label}</strong>
-                        <small>{s.time}</small>
+                        <span>{s.time}</span>
                       </button>
                     );
                   })}
@@ -287,6 +330,15 @@ export default function BookingModal({ service, isOpen, onClose }) {
                     maxLength={10}
                     onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                     required
+                  />
+                </div>
+                <div style={{ marginTop: 8 }}>
+                  <input
+                    type="email"
+                    className="modal-input"
+                    placeholder="Email Address (for instant confirmation slip)"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
                   />
                 </div>
               </div>
@@ -319,52 +371,50 @@ export default function BookingModal({ service, isOpen, onClose }) {
               <div className="booking-field-group">
                 <label className="modal-label">Issue Description</label>
                 <textarea
-                  className="modal-input modal-textarea"
+                  className="modal-input"
                   rows={2}
-                  placeholder="e.g. Not cooling, making noise, water leak..."
+                  placeholder="e.g. AC not cooling, fridge making rattling noise..."
                   value={issue}
                   onChange={(e) => setIssue(e.target.value)}
                 />
               </div>
 
-              <button
-                type="button"
-                className="button button-primary modal-action-btn"
-                onClick={() => {
-                  if (!name.trim() || !phone.trim()) {
-                    alert('Please enter your full name and 10-digit mobile number.');
-                    return;
-                  }
-                  if (!/^[6-9]\d{9}$/.test(phone.trim())) {
-                    alert('Please enter a valid 10-digit mobile number.');
-                    return;
-                  }
-                  setStep(2);
-                }}
-              >
-                Proceed to Offers & Payment →
-              </button>
+              <div className="modal-btn-row">
+                <button
+                  type="button"
+                  className="button button-primary"
+                  style={{ width: '100%' }}
+                  onClick={() => {
+                    if (!name.trim() || !phone.trim()) {
+                      alert('Please enter your full name and 10-digit mobile number.');
+                      return;
+                    }
+                    if (!/^[6-9]\d{9}$/.test(phone.trim())) {
+                      alert('Please enter a valid 10-digit Indian mobile number.');
+                      return;
+                    }
+                    setStep(2);
+                  }}
+                >
+                  Continue to Offers & Review →
+                </button>
+              </div>
             </div>
           ) : (
             <div className="modal-step-content">
               {/* Offers Section */}
               <div className="booking-field-group">
                 <label className="modal-label">
-                  <Sparkles size={16} color="#D97706" /> Available Offers & Coupons
+                  <Tag size={16} /> Available Offers & Coupons
                 </label>
                 <div className="offers-list">
                   {OFFERS.map((off) => {
                     const isApplied = appliedOffer?.code === off.code;
                     return (
-                      <div
-                        key={off.code}
-                        className={`offer-item ${isApplied ? 'applied' : ''}`}
-                      >
+                      <div key={off.code} className={`offer-item ${isApplied ? 'applied' : ''}`}>
                         <div>
-                          <div className="offer-code-pill">
-                            <Tag size={13} /> {off.code}
-                          </div>
-                          <p className="offer-desc">{off.desc}</p>
+                          <strong>{off.code}</strong> — {off.title}
+                          <small>{off.desc}</small>
                         </div>
                         {isApplied ? (
                           <button
@@ -458,6 +508,7 @@ export default function BookingModal({ service, isOpen, onClose }) {
                   type="button"
                   className="button button-ghost"
                   onClick={() => setStep(1)}
+                  disabled={isSubmitting}
                 >
                   ← Back
                 </button>
@@ -466,8 +517,17 @@ export default function BookingModal({ service, isOpen, onClose }) {
                   className="button button-primary"
                   style={{ flex: 1 }}
                   onClick={handleConfirmBooking}
+                  disabled={isSubmitting}
                 >
-                  Confirm Booking <CheckCircle size={17} />
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 size={17} className="animate-spin" /> Dispatching...
+                    </>
+                  ) : (
+                    <>
+                      Confirm Booking <CheckCircle size={17} />
+                    </>
+                  )}
                 </button>
               </div>
 

@@ -617,7 +617,15 @@ export default function TwoStepBookingFlow({
               break;
             }
           }
-          const finalCity = matchedCity || selectedCity || 'Vijayawada';
+          if (!matchedCity) {
+            const rawDetectedCity = (typeof osmData !== "undefined" && (osmData?.address?.city || osmData?.address?.town || osmData?.address?.county)) || foundLocality || "this city";
+            showToast(`We are currently not providing service in this ${rawDetectedCity} so please choose another city.`, "error");
+            setError(`We are currently not providing service in this ${rawDetectedCity} so please choose another city.`);
+            setDetectedAddress("");
+            setDetectingLocation(false);
+            return;
+          }
+          const finalCity = matchedCity;
           setSelectedCity(finalCity);
 
           const cityColonies = CITY_DATA[finalCity]?.colonies || [];

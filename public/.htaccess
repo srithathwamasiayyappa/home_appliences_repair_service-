@@ -1,26 +1,33 @@
-# Disable Directory Browsing / Indexing to prevent Apache sort URLs (?C=N;O=D, ?C=M;O=A, etc.)
+# Disable Directory Browsing / Indexing
 Options -Indexes
 
-# Fallback for clean URL routing and HTML extension rewriting on Apache / cPanel
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /
 
-  # Redirect /locations/* to root city /*
+  # 1. Enforce HTTPS & Non-WWW Canonical Hostname
+  RewriteCond %{HTTPS} off [OR]
+  RewriteCond %{HTTP_HOST} ^www\.homeappliancerepairsservices\.com$ [NC]
+  RewriteRule ^(.*)$ https://homeappliancerepairsservices.com/$1 [L,R=301]
+
+  # 2. Redirect /locations/* to root city /*
   RewriteRule ^locations/(.*)$ /$1 [R=301,L]
 
-  # If an existing file or directory exists, serve directly
+  # 3. If the request is for an existing file or directory, serve it
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]
 
-  # Serve .html version if available
-  RewriteCond %{REQUEST_FILENAME}.html -f
-  RewriteRule ^(.*)/?$ $1.html [L]
+  # 4. Handle trailing slash for html pages (e.g. /about/ -> about.html)
+  RewriteCond %{DOCUMENT_ROOT}/$1.html -f
+  RewriteRule ^(.*)/$ $1.html [L]
 
-  # Fallback to index.html for SPA routes
+  # 5. Handle non-trailing slash html pages (e.g. /about -> about.html)
+  RewriteCond %{DOCUMENT_ROOT}/$1.html -f
+  RewriteRule ^(.*)$ $1.html [L]
+
+  # 6. Fallback to index.html for SPA routes
   RewriteRule ^ index.html [L]
 </IfModule>
 
 ErrorDocument 404 /404.html
-
